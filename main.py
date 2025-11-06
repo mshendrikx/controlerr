@@ -43,23 +43,22 @@ class JellyseerrAPI:
             'Accept': 'application/json'
         } if self.radarr_api_key else None
 
-    def get_requests(self, page: int = 1, take: int = 20, filter_status: Optional[str] = None) -> Dict:
+    def get_requests(self, filter_status: Optional[str] = None) -> Dict:
         """
-        Get media requests from Jellyseerr
+        Get all media requests from Jellyseerr
         
         Args:
-            page: Page number for pagination
-            take: Number of items per page
             filter_status: Filter by status (pending, approved, declined)
             
         Returns:
-            Dictionary containing request data
+            Dictionary containing all request data
         """
         endpoint = f"{self.base_url}/api/v1/request"
         
+        # First get the total count of requests
         params = {
-            'take': take,
-            'skip': (page - 1) * take,
+            'take': 1,
+            'skip': 0,
             'sort': 'added'
         }
         
@@ -67,6 +66,18 @@ class JellyseerrAPI:
             params['filter'] = filter_status
             
         try:
+            # Get total count first
+            response = requests.get(endpoint, headers=self.headers, params=params)
+            response.raise_for_status()
+            total_count = response.json().get('pageInfo', {}).get('results', 0)
+            
+            if total_count == 0:
+                return {'pageInfo': {'results': 0}, 'results': []}
+            
+            # Now get all requests in one call
+            params['take'] = total_count
+            params['skip'] = 0
+            
             response = requests.get(endpoint, headers=self.headers, params=params)
             response.raise_for_status()
             return response.json()
@@ -192,11 +203,12 @@ class JellyseerrAPI:
 def main():
     jellyseerr = JellyseerrAPI()
     
-    # Get first page of requests
-    requests_data = jellyseerr.get_requests(page=1, take=20)
+    # Get all requests
+    requests_data = jellyseerr.get_requests()
     
     if requests_data:
-        print(f"\nTotal requests: {requests_data.get('pageInfo', {}).get('results', 0)}")
+        total_requests = requests_data.get('pageInfo', {}).get('results', 0)
+        print(f"\nFetched all requests: {total_requests} total")
         jellyseerr.process_requests(requests_data)
     
 if __name__ == "__main__":
